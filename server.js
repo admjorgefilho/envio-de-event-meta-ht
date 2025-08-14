@@ -27,52 +27,123 @@ function sha256(data) {
 }
 
 // =================================================================
-// ROTA DE PRODUÇÃO - /process-and-send
+// ROTA DE PRODUÇÃO - /process-and-send (Purchase)
 // =================================================================
 app.post('/process-and-send', async (req, res) => {
   try {
     const item = req.body;
 
-    // Extração, Hashing e Montagem do Payload (lógica original)
-    const firstName = item.data.lead.firstName;
-    const lastName = item.data.lead.lastName;
-    const city = item.data.pressel_event.city;
-    const state = item.data.pressel_event.state;
-    const fbp = item.data.pressel_event.fbp;
-    const fbc = item.data.pressel_event.fbclid;
-    const userAgent = item.data.pressel_event.useragent;
-    const ipAddress = item.data.pressel_event.ip;
-    const eventName = item.event;
-    const eventSourceUrl = item.data.pressel_event.urlOrigin;
-    const value = parseFloat(item.body.valor);
+    // Extração dos dados no novo formato
+    const fbp = item.fbp || '';
+    const fbc = item.fbc || '';
+    const userAgent = item.useragent || '';
+    const ipAddress = item.ip || '';
+    const eventSourceUrl = item.url_origin || '';
+    const value = item.purchaseValue || 0;
     const currency = 'BRL';
-    const eventTime = Math.floor(new Date(item.body.timestamp).getTime() / 1000);
+    
+    // Usando purchaseTimestamp para o evento de compra
+    const eventTime = Math.floor(new Date(item.purchaseTimestamp).getTime() / 1000);
+    
+    // Definindo o nome do evento como Purchase
+    const eventName = 'Purchase';
 
-    const hashedFirstName = firstName ? sha256(firstName.toLowerCase()) : null;
-    const hashedLastName = lastName ? sha256(lastName.toLowerCase()) : null;
-    const hashedCity = city ? sha256(city.toLowerCase().replace(/\s/g, '')) : null;
-    const hashedState = state ? sha256(state.toLowerCase().replace(/\s/g, '')) : null;
-
+    // Montagem do payload para a Meta
     const metaPayload = {
       data: [{
         event_name: eventName,
         event_time: eventTime,
         event_source_url: eventSourceUrl,
         action_source: 'website',
-        user_data: { fn: hashedFirstName, ln: hashedLastName, ct: hashedCity, st: hashedState, client_ip_address: ipAddress, client_user_agent: userAgent, fbp: fbp, fbc: fbc },
-        custom_data: { currency: currency, value: value },
+        user_data: {
+          client_ip_address: ipAddress,
+          client_user_agent: userAgent,
+          fbp: fbp,
+          fbc: fbc,
+          // Adicionando UTM parameters se disponíveis
+          external_id: item.id || null,
+        },
+        custom_data: {
+          currency: currency,
+          value: value,
+          transaction_id: item.transactionId || null,
+        },
       }],
     };
 
     // Envio para a API da Meta
-    console.log('Enviando payload de PRODUÇÃO para a Meta:', JSON.stringify(metaPayload, null, 2));
+    console.log('Enviando evento de Purchase para a Meta:', JSON.stringify(metaPayload, null, 2));
     const metaResponse = await axios.post(META_API_URL, metaPayload, { params: { access_token: META_ACCESS_TOKEN } });
-    console.log('Resposta da Meta API (Produção):', metaResponse.data);
-    res.status(200).json({ success: true, message: 'Evento de produção enviado com sucesso.', meta_response: metaResponse.data });
+    console.log('Resposta da Meta API (Purchase):', metaResponse.data);
+    res.status(200).json({ success: true, message: 'Evento de Purchase enviado com sucesso.', meta_response: metaResponse.data });
 
   } catch (error) {
-    // Tratamento de erro (lógica original)
-    console.error('Ocorreu um erro na rota de produção:');
+    // Tratamento de erro
+    console.error('Ocorreu um erro na rota de Purchase:');
+    if (error.response) {
+      console.error('Erro na API da Meta:', error.response.data);
+      res.status(502).json({ success: false, message: 'Erro ao enviar dados para a API da Meta.', details: error.response.data });
+    } else {
+      console.error('Erro interno do servidor:', error.message);
+      res.status(400).json({ success: false, message: 'Erro ao processar os dados recebidos.', details: error.message });
+    }
+  }
+});
+
+// =================================================================
+// ROTA DE PIX - /pix
+// =================================================================
+app.post('/pix', async (req, res) => {
+  try {
+    const item = req.body;
+
+    // Extração dos dados no formato para evento de PIX
+    const fbp = item.fbp || '';
+    const fbc = item.fbc || '';
+    const userAgent = item.useragent || '';
+    const ipAddress = item.ip || '';
+    const eventSourceUrl = item.url_origin || '';
+    const value = item.pixValue || 0;
+    const currency = 'BRL';
+    
+    // Usando pixTimestamp para o evento de PIX gerado
+    const eventTime = Math.floor(new Date(item.pixTimestamp).getTime() / 1000);
+    
+    // Definindo o nome do evento como pixGerado
+    const eventName = 'pixGerado';
+
+    // Montagem do payload para a Meta
+    const metaPayload = {
+      data: [{
+        event_name: eventName,
+        event_time: eventTime,
+        event_source_url: eventSourceUrl,
+        action_source: 'website',
+        user_data: {
+          client_ip_address: ipAddress,
+          client_user_agent: userAgent,
+          fbp: fbp,
+          fbc: fbc,
+          // Adicionando UTM parameters se disponíveis
+          external_id: item.id || null,
+        },
+        custom_data: {
+          currency: currency,
+          value: value,
+          transaction_id: item.transactionId || null,
+        },
+      }],
+    };
+
+    // Envio para a API da Meta
+    console.log('Enviando evento de pixGerado para a Meta:', JSON.stringify(metaPayload, null, 2));
+    const metaResponse = await axios.post(META_API_URL, metaPayload, { params: { access_token: META_ACCESS_TOKEN } });
+    console.log('Resposta da Meta API (pixGerado):', metaResponse.data);
+    res.status(200).json({ success: true, message: 'Evento de pixGerado enviado com sucesso.', meta_response: metaResponse.data });
+
+  } catch (error) {
+    // Tratamento de erro
+    console.error('Ocorreu um erro na rota de PIX:');
     if (error.response) {
       console.error('Erro na API da Meta:', error.response.data);
       res.status(502).json({ success: false, message: 'Erro ao enviar dados para a API da Meta.', details: error.response.data });
@@ -160,6 +231,7 @@ app.get('/test-event', async (req, res) => {
 // Inicia o servidor
 app.listen(PORT, () => {
   console.log(`Servidor rodando na porta ${PORT}`);
-  console.log(`-> Rota de produção: POST http://localhost:${PORT}/process-and-send` );
-  console.log(`-> Rota de teste:    GET http://localhost:${PORT}/test-event` );
+  console.log(`-> Rota de Purchase: POST http://localhost:${PORT}/process-and-send`);
+  console.log(`-> Rota de PIX:      POST http://localhost:${PORT}/pix`);
+  console.log(`-> Rota de teste:    GET http://localhost:${PORT}/test-event`);
 });
